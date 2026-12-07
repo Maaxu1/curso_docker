@@ -1,0 +1,83 @@
+name: filter
+
+x-healthcheck: &healthcheck
+  interval: 3s
+  retries: 3
+
+services: 
+  blur: 
+    build: ./imagenes/blur
+    image: filter-blur
+    command: ["flask", "run", "--host=0.0.0.0", "--port=8080"]
+    environment:
+      NEXT: emboss:8081
+    ports: 
+     - 8080:8080
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8080))"]
+    depends_on:
+      emboss: 
+        condition: service_healthy
+  emboss: 
+    build: ./imagenes/emboss
+    image: filter-emboss
+    command: ["flask", "run", "--host=0.0.0.0", "--port=8081"]
+    ports: 
+     - 8081:8081
+    environment:
+      NEXT: outline:8082
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8081))"]
+    depends_on:
+      outline:
+        condition: service_healthy
+  outline: 
+    build: ./imagenes/outline
+    image: filter-outline
+    command: ["flask", "run", "--host=0.0.0.0", "--port=8082"]
+    environment:
+      NEXT: sharpen:8083
+    ports: 
+     - 8082:8082
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8082))"]
+    depends_on:
+      sharpen:
+        condition: service_healthy
+  sharpen: 
+    build: ./imagenes/sharpen
+    image: filter-sharpen
+    command: ["flask", "run", "--host=0.0.0.0", "--port=8083"]
+    environment:
+      NEXT: loader:8086
+    ports: 
+     - 8083:8083
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8083))"]
+    depends_on:
+      loader:
+        condition: service_healthy
+  extractor:
+    build: ./imagenes/extractor
+    image: extractor
+    command: ["python", "app.py"]
+    environment:
+      NEXT: 'blur:8080'
+    volumes: 
+      - ./archivos/entrada:/app/entrada
+    depends_on:
+      blur:
+        condition: service_healthy
+  loader:
+    build: ./imagenes/loader
+    image: loader
+    command: ["flask", "run", "--host=0.0.0.0", "--port=8086"]
+    volumes:
+      - ./archivos/salida:/app/salida
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8086))"]
